@@ -13,7 +13,13 @@ def extract_components(sbom_file):
         sbom = json.load(file)
 
     components = sbom.get("components", [])
+    dependency_entries = sbom.get("dependencies", [])
 
+    print(f"SBOM dependency entries: {len(dependency_entries)}")
+    print(
+        "SBOM dependency edges:",
+        sum(len(item.get("dependsOn", [])) for item in dependency_entries)
+    )
     all_components = []
     packages = {}
     component_map = {}

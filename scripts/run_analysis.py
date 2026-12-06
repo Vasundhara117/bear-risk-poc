@@ -125,9 +125,8 @@ def download_repository(owner, repo, destination):
             mode = member.external_attr >> 16
 
             if stat.S_ISLNK(mode):
-                raise ValueError(
-                    "Symbolic links are not allowed in the archive."
-                )
+                print(f"Skipping symbolic link: {member.filename}")
+                continue
 
             if member.is_dir() or not path.parts:
                 continue
