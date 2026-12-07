@@ -28,12 +28,18 @@ def generate_report(result):
         if finding.get("vulnerability_count", 0) > 0
     ]
 
-    unique_ids = {
-        vuln.get("id")
-        for finding in vulnerable_packages
-        for vuln in finding.get("vulnerabilities", [])
-        if vuln.get("id")
-    }
+    unique_ids = set()
+
+    for finding in vulnerable_packages:
+        for vuln in finding.get("vulnerabilities", []):
+            identifiers = {
+                vuln.get("id", "")
+            } | set(vuln.get("aliases", []))
+
+            identifiers.discard("")
+
+            if identifiers:
+                unique_ids.add(frozenset(identifiers))
 
     # Save complete JSON
     with json_file.open("w", encoding="utf-8") as file:
@@ -68,7 +74,7 @@ def generate_report(result):
         "",
         f"- Packages checked: {vulnerability.get('packages_checked', len(packages))}",
         f"- Packages with vulnerability matches: {len(vulnerable_packages)}",
-        f"- Unique vulnerability IDs: {len(unique_ids)}",
+        f"- Unique advisory groups (deduplicated by aliases): {len(unique_ids)}",
         "",
         "### Vulnerable packages",
         ""
@@ -85,8 +91,44 @@ def generate_report(result):
 
             for vuln in finding.get("vulnerabilities", []):
                 vuln_id = vuln.get("id", "Unknown ID")
-                summary = vuln.get("summary") or "No summary provided by OSV."
+                summary = vuln.get("summary") or "No summary provided."
+
+                aliases = ", ".join(vuln.get("aliases", []))
+                severity = vuln.get("database_specific", {}).get(
+                    "severity", "Not specified"
+                )
+
                 lines.append(f"- **{vuln_id}**: {summary}")
+                lines.append(f"  - Severity: {severity}")
+
+                if aliases:
+                    lines.append(f"  - Aliases: {aliases}")
+
+                for affected in vuln.get("affected", []):
+                    affected_package = affected.get("package", {})
+                    if affected_package.get("name") != finding.get("name"):
+                        continue
+
+                    for version in affected.get("versions", []):
+                        if version == finding.get("version"):
+                            lines.append(
+                                f"  - Detected version: {version} "
+                                f"(explicitly listed as affected)"
+                            )
+                            break
+
+                    for version_range in affected.get("ranges", []):
+                        for event in version_range.get("events", []):
+                            if "fixed" in event:
+                                lines.append(
+                                    f"  - Fixed boundary: {event['fixed']}"
+                                )
+
+                references = vuln.get("references", [])
+                if references:
+                    lines.append(
+                        f"  - Reference: {references[0].get('url', '')}"
+                    )
 
             lines.append("")
     else:

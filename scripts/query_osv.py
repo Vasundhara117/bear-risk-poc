@@ -1,47 +1,44 @@
 
 import json
 import urllib.request
+from urllib.parse import quote
 
 OSV_URL = "https://api.osv.dev/v1/querybatch"
+VULN_URL = "https://api.osv.dev/v1/vulns/"
+
+def get_vulnerability_details(vuln_id, cache):
+    if vuln_id in cache:
+        return cache[vuln_id]
+
+    url = OSV_URL.replace("/querybatch", "/vulns/") + quote(vuln_id, safe="")
+
+    request = urllib.request.Request(
+        url,
+        headers={"Accept": "application/json"}
+    )
+
+    with urllib.request.urlopen(request, timeout=60) as response:
+        details = json.loads(response.read().decode("utf-8"))
+
+    cache[vuln_id] = details
+    return details
 
 
 def query_osv(packages):
     queries = []
-
     valid_packages = []
 
     for package in packages:
         purl = package.get("purl", "")
-
-        if not purl.startswith("pkg:"):
-            continue
-
-        parts = purl.split("/")
-        package_type = parts[0].replace("pkg:", "")
-        package_name = parts[-1].split("@")[0]
-
-        if package_type == "pypi":
-            ecosystem = "PyPI"
-        elif package_type == "npm":
-            ecosystem = "npm"
-        elif package_type == "golang":
-            ecosystem = "Go"
-        elif package_type == "maven":
-            ecosystem = "Maven"
-        else:
-            continue
-
         version = package.get("version", "")
 
-        if not version:
+        if not purl.startswith("pkg:") or not version:
             continue
 
         queries.append({
             "package": {
-                "name": package_name,
-                "ecosystem": ecosystem
-            },
-            "version": version
+                "purl": purl
+            }
         })
 
         valid_packages.append(package)
@@ -67,9 +64,23 @@ def query_osv(packages):
         raise ValueError("OSV response count does not match query count.")
 
     findings = []
+    vulnerability_cache = {}
 
     for package, result in zip(valid_packages, results):
-        vulnerabilities = result.get("vulns", [])
+        vulnerabilities = []
+
+        for vuln in result.get("vulns", []):
+            vuln_id = vuln.get("id")
+
+            if not vuln_id:
+                continue
+
+            details = get_vulnerability_details(
+                vuln_id,
+                vulnerability_cache
+            )
+
+            vulnerabilities.append(details)
 
         findings.append({
             "name": package.get("name", ""),

@@ -16,3 +16,8 @@ repositories/
 sboms/
 
 *.log
+
+# Temporary analysis files
+temp-cobra/
+temp-*/
+*.cdx.json

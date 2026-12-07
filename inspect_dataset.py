@@ -24,3 +24,31 @@ for purl, repos in sorted(
     print(f"\n{purl}")
     for repo in sorted(repos):
         print("  -", repo)
+
+import json
+from pathlib import Path
+from collections import Counter
+
+counts = Counter()
+
+print("\nZERO-SCORE CHECKS")
+
+for report_file in Path("reports").glob("*/report.json"):
+    if "Vasundhara117-bom-risk-analyzer" in str(report_file):
+        continue
+
+    data = json.loads(report_file.read_text(encoding="utf-8"))
+    repo = data["repository"]
+    repo_name = f'{repo["owner"]}/{repo["name"]}'
+    scorecard = data.get("scorecard", {})
+
+    print(f"\n{repo_name} | Scorecard date: {scorecard.get('scan_date')}")
+
+    for check in scorecard.get("checks", []):
+        if check.get("check_score") == 0:
+            counts[check["check_name"]] += 1
+            print("  ", check["check_name"])
+
+print("\nZERO-SCORE FREQUENCY")
+for name, count in counts.most_common():
+    print(f"{name}: {count}/5 repositories")
